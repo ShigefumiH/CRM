@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>問い合わせ・予約管理（デモ）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>問い合わせ・予約管理</h1><span class="badge">デモ版（自己開発）</span>
+  <span class="sp"></span>
+  <button class="primary" id="new">＋ 新規受付</button>
+  <details class="menu" id="menu">
+    <summary>⋯ メニュー</summary>
+    <div class="menubox">
+      <button id="demo">デモデータを入れる</button>
+      <hr>
+      <button id="csv">CSVで書き出す</button>
+      <label class="mbtn">CSVから取り込む<input id="impcsv" type="file" accept=".csv,.txt,text/csv" hidden></label>
+      <button id="csvtpl">CSVの見本を保存</button>
+      <button id="exp">バックアップを保存</button>
+      <label class="mbtn">バックアップから復元<input id="imp" type="file" accept=".json,application/json" hidden></label>
+      <hr>
+      <button id="settings">返信文の署名を設定</button>
+      <button id="trash">ごみ箱</button>
+    </div>
+  </details>
+</header>
+
+<div class="wrap">
+  <main>
+    <div class="tabs" id="tabs"></div>
+    <div class="toolbar">
+      <input id="q" placeholder="名前・連絡先・内容で検索">
+      <select id="ft"><option value="">問い合わせ＋予約</option><option>問い合わせ</option><option>予約</option></select>
+      <select id="so">
+        <option value="priority">並び順：対応が必要な順</option>
+        <option value="new">並び順：新しい順</option>
+        <option value="res">並び順：予約日時の順</option>
+      </select>
+      <span class="sp"></span>
+      <div class="views"><button id="vl" class="on">一覧</button><button id="vc">月表示</button><button id="vw">週表示</button></div>
+    </div>
+    <div id="list"></div>
+    <div id="calwrap" hidden></div>
+  </main>
+  <div id="toast" class="toast" hidden></div>
+  <aside class="side" id="side">
+    <section class="panel" id="today"></section>
+    <section class="panel" id="panel" hidden></section>
+  </aside>
+</div>
+<div class="note">データはこのブラウザの中だけに保存され、外部には送信されません。ここでは返信メールの文面を作るところまでで、送信は人が行います。こまめに「メニュー → バックアップを保存」で保存してください。削除した受付は「メニュー → ごみ箱」に30日間残ります（バックアップには含まれません）。</div>
+
+<script src="app.js"></script>
+</body>
+</html>
