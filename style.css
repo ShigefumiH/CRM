@@ -197,6 +197,8 @@ tr.st-完了 td,tr.st-キャンセル td{color:var(--sub)}
 /* ══ スマホ表示（幅700px以下）。PCの見た目は変えない ══ */
 .mob{display:none}
 @media(max-width:700px){
+  /* 長いメールやURLがあっても画面の幅を超えさせない。超えるとスマホが全体を縮小して、文字の大小が効かなくなる */
+  body{overflow-wrap:anywhere;overflow-x:clip}
   input,select,textarea{font-size:16px}   /* 入力のときに画面が勝手に拡大しないように */
   header{flex-wrap:wrap;height:auto;padding:8px 12px;gap:6px}
   header h1{font-size:15px;order:1}
