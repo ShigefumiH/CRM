@@ -115,7 +115,6 @@ tr.st-完了 td,tr.st-キャンセル td{color:var(--sub)}
 /* 拡大すると横幅が足りなくなるので、早めに1列にする */
 @media(max-width:1150px){:root[data-fs="m"] .wrap{grid-template-columns:1fr}:root[data-fs="m"] .side{position:static;max-height:none}}
 @media(max-width:1300px){:root[data-fs="l"] .wrap{grid-template-columns:1fr}:root[data-fs="l"] .side{position:static;max-height:none}}
-@media(max-width:700px){header{flex-wrap:wrap;height:auto;padding:8px 12px}}
 #today h3.zero{margin:8px 0 2px;font-weight:400;opacity:.6}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1f2933;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 8px 28px #0004;display:flex;gap:14px;align-items:center;z-index:50;font-size:13px}
 .toast[hidden]{display:none}
@@ -194,3 +193,63 @@ tr.st-完了 td,tr.st-キャンセル td{color:var(--sub)}
 .blk.s-完了,.blk.s-キャンセル{opacity:.6}
 .nowline{position:absolute;left:0;right:0;border-top:2px solid var(--new);z-index:2;pointer-events:none}
 .nowline::before{content:"";position:absolute;left:-1px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--new)}
+
+/* ══ スマホ表示（幅700px以下）。PCの見た目は変えない ══ */
+.mob{display:none}
+@media(max-width:700px){
+  input,select,textarea{font-size:16px}   /* 入力のときに画面が勝手に拡大しないように */
+  header{flex-wrap:wrap;height:auto;padding:8px 12px;gap:6px}
+  header h1{font-size:15px;order:1}
+  header .badge{order:2;font-size:10px;padding:0 7px}
+  header .sp{order:3}
+  header .menu{order:4}
+  header::after{content:"";order:5;flex-basis:100%}
+  header .fsize{order:6;margin-left:0}
+  header #new{order:7;margin-left:auto;padding:9px 18px}
+  header .fsize button{padding:6px 12px}
+  .wrap{padding:10px 10px 8px;gap:12px}
+  .note{padding:4px 12px 20px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+  .tab{flex:none}
+  .toolbar #q{width:100%}
+  .toolbar select{flex:1 1 40%;width:auto;min-width:0}
+  .toolbar .sp{display:none}
+  .views{width:100%}.views button{flex:1;padding:9px 0}
+
+  /* 一覧は、1件ずつのカードにする */
+  .tbl{background:none;border:none;box-shadow:none;overflow:visible}
+  .tbl table,.tbl tbody{display:block}
+  .tbl tr:not(.row){display:none}
+  .tbl tr.row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name status" "res res" "body body" "contact recv";column-gap:10px;row-gap:4px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .tbl tr.row td{display:block;border:none;padding:0;background:none}
+  .tbl tr.row td:first-child{grid-area:status;justify-self:end;border:none}
+  .tbl tr.row td:nth-child(2){grid-area:name}
+  .tbl tr.row td:nth-child(3){grid-area:body}
+  .tbl tr.row td:nth-child(4){grid-area:res}
+  .tbl tr.row td:nth-child(5){grid-area:contact;align-self:end}
+  .tbl tr.row td:nth-child(6){grid-area:recv;text-align:right}
+  .tbl tr.row:hover td,.tbl tr.row.sel td{background:none}
+  .tbl tr.row.sel{background:var(--accent-l)}
+  .tbl tr.st-新規{border-left-color:var(--new)}
+  .tbl tr.st-対応中{border-left-color:#e0a21b}
+  .tbl tr.st-予約確定{border-left-color:var(--book)}
+  .tbl tr.st-完了{border-left-color:#bfe3cd}
+  .tbl tr.st-キャンセル{border-left-color:#d4d9df}
+  .stsel{padding:8px 6px}
+
+  /* 詳細は全画面で開く */
+  .side #panel:not([hidden]){position:fixed;inset:0;z-index:40;border:none;border-radius:0;overflow:auto;overscroll-behavior:contain}
+  .panel .actions{bottom:-16px;padding-bottom:12px}
+  .panel .actions button{padding:10px 14px}
+  .side #today,.side.detail #today{max-height:none}
+  .mob{display:flex;gap:8px;margin-bottom:10px}
+  .mob a{flex:1;text-align:center;text-decoration:none;padding:10px;border-radius:8px;border:1px solid var(--accent);color:var(--accent-d);font-weight:600}
+
+  /* カレンダーは、日ごとの予定リストにする */
+  .calbar{flex-wrap:wrap;gap:6px}.calbar b{min-width:0;flex:1}
+  .agday{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:8px}
+  .agday.today{border-color:var(--accent);background:#f1faf8}
+  .aghead{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-weight:700}
+  .aghead button{font-size:12px;padding:5px 12px;font-weight:400}
+  .agday .ev{padding:8px 10px;font-size:14px}
+}

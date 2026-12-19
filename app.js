@@ -100,7 +100,8 @@ let cardFilter = '';      // 上のタブの絞り込み
 let view = 'list';
 let presetDate = '', presetTime = '';
 // 右側の欄に何を出すか（受付のid、'__new__'、'__trash__' など。null で閉じる）を切り替えて、描き直す
-function show(id, pre) { selected = id; presetDate = (pre && pre.date) || ''; presetTime = (pre && pre.time) || ''; render(); }
+function show(id, pre) { selected = id; presetDate = (pre && pre.date) || ''; presetTime = (pre && pre.time) || ''; render(); $('panel').scrollTop = 0; }
+const MOBILE = matchMedia('(max-width:700px)');                                                    // スマホ表示かどうか（style.css と同じ幅）
 const closeMenu = () => { $('menu').open = false; };                                              // 右上のメニューを閉じる
 const closeBtn = () => { const b = el('button', null, '閉じる'); b.onclick = () => show(null); return b; };   // 右側の欄の「閉じる」ボタン
 
@@ -561,6 +562,7 @@ function renderItem(p) {
   const r2 = el('div', 'r2'); r2.append(fld('お名前', name), fld('受付経路', channel));
   const cbox = el('div', 'cbox'); cbox.append(crow('メール', email), crow('電話', phone), crow('LINE', line));
   const cg = cgPicker(isNew ? [] : cgOf(it));
+  if (!isNew) { const mb = contactLinks(it); if (mb) p.append(mb); }   // スマホでは、押して電話・メールできる
   p.append(r1, r2, cbox, cg.box, resRow, fld('内容', body), fld('対応メモ（社内用）', memo));
   const warn = el('div', 'warn'); p.append(warn);
   if (isNew) {   // 新規入力中、連絡先が過去の受付と一致したらすぐ知らせる
@@ -639,6 +641,15 @@ function deleteItem(it) {
   const [gone] = items.splice(idx, 1); selected = null; save();
   trash.unshift({ item: gone, at: Date.now() }); saveTrash(); render();
   toast(`「${gone.name}」をごみ箱に入れました`, '元に戻す', () => restoreFromTrash(gone.id));
+}
+
+// スマホ表示で出す「電話する」「メールする」（PCでは隠す）
+function contactLinks(it) {
+  const box = el('div', 'mob'), add = (label, href) => { const a = el('a', null, label); a.href = href; box.append(a); };
+  const tel = String(it.phone || '').replace(/[^\d+]/g, '');
+  if (tel.length >= 8) add('電話する', 'tel:' + tel);
+  if (it.email) add('メールする', 'mailto:' + encodeURIComponent(it.email).replace(/%40/g, '@'));
+  return box.childNodes.length ? box : null;
 }
 
 // 詳細欄の「顧客グループ」。押して付け外しし、「保存」で反映する
@@ -920,6 +931,7 @@ function renderCal(rows) {
   const w = $('calwrap'); w.replaceChildren();
   $('list').hidden = view !== 'list'; w.hidden = view === 'list';
   $('vl').classList.toggle('on', view === 'list'); $('vc').classList.toggle('on', view === 'cal'); $('vw').classList.toggle('on', view === 'week');
+  if (view !== 'list' && MOBILE.matches) return renderAgenda(w, rows);
   if (view === 'week') return renderWeek(w, rows);
   if (view !== 'cal') return;
   const move = n => { const d = new Date(cal.y, cal.m + n, 1); cal.y = d.getFullYear(); cal.m = d.getMonth(); render(); };
@@ -951,6 +963,39 @@ function renderCal(rows) {
   w.append(grid);
   w.append(el('div', 'calnote', '日付の空きをクリックすると、その日の予約を新規登録できます。⚠は時間が重なる予約です。' + (undated ? `　日付が未設定の予約が${undated}件あります（一覧で確認）。` : '')));
 }
+
+// ---- スマホ用：月・週を、日ごとの予定リストで見せる ----
+function renderAgenda(w, rows) {
+  const week = view === 'week';
+  const days = week ? Array.from({ length: 7 }, (_, i) => addDays(wk.start, i))
+    : Array.from({ length: new Date(cal.y, cal.m + 1, 0).getDate() }, (_, i) => new Date(cal.y, cal.m, i + 1));
+  const move = n => {
+    if (week) wk.start = addDays(wk.start, n * 7);
+    else { const d = new Date(cal.y, cal.m + n, 1); cal.y = d.getFullYear(); cal.m = d.getMonth(); }
+    render();
+  };
+  const bar = el('div', 'calbar');
+  const prev = el('button', null, week ? '‹ 前週' : '‹ 前月'); prev.onclick = () => move(-1);
+  const next = el('button', null, week ? '翌週 ›' : '翌月 ›'); next.onclick = () => move(1);
+  const now = el('button', null, week ? '今週' : '今月');
+  now.onclick = () => { const d = new Date(); wk.start = weekStart(d); cal.y = d.getFullYear(); cal.m = d.getMonth(); render(); };
+  const title = week ? `${fmtRes(ymd(days[0]))}〜${fmtRes(ymd(days[6]))}` : `${cal.y}年${cal.m + 1}月`;
+  bar.append(prev, el('b', null, title), next, now); w.append(bar);
+  const t = todayStr(); let shown = 0;
+  for (const d of days) {
+    const ds = ymd(d);
+    const evs = rows.filter(i => i.type === '予約' && i.resDate === ds).sort((a, b) => (a.resTime || '').localeCompare(b.resTime || ''));
+    if (!week && !evs.length && ds !== t) continue;       // 月は、予約のある日と今日だけ
+    const box = el('div', 'agday' + (ds === t ? ' today' : '')), head = el('div', 'aghead');
+    const add = el('button', null, '＋ 予約'); add.onclick = () => show('__new__', { date: ds });
+    head.append(el('span', null, fmtRes(ds) + (ds === t ? '　今日' : '')), add); box.append(head);
+    if (evs.length) evs.forEach(it => box.append(evFor(it))); else box.append(el('div', 'sub', '予約はありません'));
+    w.append(box); shown++;
+  }
+  if (!shown) w.append(el('div', 'empty', 'この月の予約はありません。'));
+  const add = el('button', null, '＋ 日付を選んで予約を追加'); add.onclick = () => show('__new__', { date: ymd(days[0]) }); w.append(add);
+}
+MOBILE.addEventListener('change', () => render(true));
 
 // ---- 週表示：予約の長さがそのまま見える時間割 ----
 const HH = 48, H0 = 8, H1 = 21;   // 1時間の高さ(px)、表示は8:00〜21:00
