@@ -1149,6 +1149,22 @@ function addDemo() {
 $('demo').onclick = () => { if (items.length && !confirm('デモデータを追加します（今ある受付は残ります）')) return; addDemo(); };
 
 
+// デモデータだけを消す（名前の末尾が「（架空）」の受付）。ごみ箱に入るので、戻せる
+const isDemo = it => /（架空(の例)?）$/.test(it.name || '');
+$('demodel').onclick = () => {
+  closeMenu();
+  const gone = items.filter(isDemo);
+  if (!gone.length) { toast('デモデータはありません'); return; }
+  if (!confirm(`名前に「（架空）」が付く受付 ${gone.length}件を削除しますか？\n（ごみ箱に${TRASH_DAYS}日間残り、あとから戻せます）`)) return;
+  const ids = new Set(gone.map(x => x.id)), at = Date.now();
+  items = items.filter(x => !ids.has(x.id)); selected = null; save();
+  trash.unshift(...gone.map(item => ({ item, at }))); saveTrash(); render();
+  toast(`デモデータ${gone.length}件をごみ箱に入れました`, '元に戻す', () => {
+    trash = trash.filter(x => !ids.has(x.item.id)); saveTrash();
+    items.push(...gone.filter(g => !items.some(x => x.id === g.id))); save(); render(); toast('元に戻しました');
+  });
+};
+
 // 文字の大きさ（大・中・小）。選んだ大きさはこのブラウザに覚えておく
 const FS_KEY = 'inquiry-desk.fontsize.v1';
 function setFontSize(v) {
