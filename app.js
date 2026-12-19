@@ -878,7 +878,7 @@ function renderWeek(w, rows) {
     const ds = ymd(d), col = el('div', 'col' + (ds === t ? ' today' : ''));
     col.style.height = (H1 - H0) * HH + 'px';
     col.onclick = e => {                                     // 空きをクリック → その時刻（30分きざみ）で新規登録
-      const y = e.clientY - col.getBoundingClientRect().top;
+      const y = (e.clientY - col.getBoundingClientRect().top) / (parseFloat(getComputedStyle(document.body).zoom) || 1);
       show('__new__', { date: ds, time: fmtMin(H0 * 60 + Math.max(0, Math.floor(y / (HH / 2))) * 30) });
     };
     for (const x of layoutDay(byDay[ds] || [])) {
@@ -971,6 +971,20 @@ function addDemo() {
 }
 $('demo').onclick = () => { if (items.length && !confirm('デモデータを追加します（今ある受付は残ります）')) return; addDemo(); };
 
+
+// 文字の大きさ（大・中・小）。選んだ大きさはこのブラウザに覚えておく
+const FS_KEY = 'inquiry-desk.fontsize.v1';
+function setFontSize(v) {
+  if (v !== 'm' && v !== 'l') v = 's';
+  document.documentElement.dataset.fs = v;
+  document.querySelectorAll('.fsize button').forEach(b => {
+    b.classList.toggle('on', b.dataset.fs === v); b.setAttribute('aria-pressed', b.dataset.fs === v);
+  });
+  try { localStorage.setItem(FS_KEY, v); } catch {}
+}
+document.querySelectorAll('.fsize button').forEach(b => b.onclick = () => setFontSize(b.dataset.fs));
+let savedFs = 's'; try { savedFs = localStorage.getItem(FS_KEY); } catch {}
+setFontSize(savedFs);
 
 // 起動：最初の描き直し
 render();
