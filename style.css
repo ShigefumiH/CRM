@@ -43,7 +43,7 @@ details.menu[open] summary{background:#f3f6f8}
 
 /* 本体 */
 .wrap{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:16px;padding:16px 20px 8px;align-items:start}
-@media(max-width:1000px){.wrap{grid-template-columns:1fr}}
+@media(max-width:1000px){.wrap{grid-template-columns:minmax(0,1fr)}}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .tab{display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:14px}
 .tab:hover{background:#f3f6f8}
@@ -113,8 +113,8 @@ tr.st-完了 td,tr.st-キャンセル td{color:var(--sub)}
 /* 詳細を開いている間は「今日やること」を小さくして、入力欄の場所を確保する */
 .side.detail #today{max-height:calc(24vh / var(--z))}
 /* 拡大すると横幅が足りなくなるので、早めに1列にする */
-@media(max-width:1150px){:root[data-fs="m"] .wrap{grid-template-columns:1fr}:root[data-fs="m"] .side{position:static;max-height:none}}
-@media(max-width:1300px){:root[data-fs="l"] .wrap{grid-template-columns:1fr}:root[data-fs="l"] .side{position:static;max-height:none}}
+@media(max-width:1150px){:root[data-fs="m"] .wrap{grid-template-columns:minmax(0,1fr)}:root[data-fs="m"] .side{position:static;max-height:none}}
+@media(max-width:1300px){:root[data-fs="l"] .wrap{grid-template-columns:minmax(0,1fr)}:root[data-fs="l"] .side{position:static;max-height:none}}
 #today h3.zero{margin:8px 0 2px;font-weight:400;opacity:.6}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1f2933;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 8px 28px #0004;display:flex;gap:14px;align-items:center;z-index:50;font-size:13px}
 .toast[hidden]{display:none}
@@ -208,6 +208,7 @@ tr.st-完了 td,tr.st-キャンセル td{color:var(--sub)}
   header #new{order:7;margin-left:auto;padding:9px 18px}
   header .fsize button{padding:6px 12px}
   .wrap{padding:10px 10px 8px;gap:12px}
+  .wrap>*{min-width:0}   /* 横に長い部品があっても、画面の幅を押し広げない */
   .note{padding:4px 12px 20px}
   .tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
   .tab{flex:none}
