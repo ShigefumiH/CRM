@@ -204,7 +204,9 @@ tr.st-完了 td,tr.st-キャンセル td{color:var(--sub)}
   header h1{font-size:15px;order:1}
   header .badge{order:2;font-size:10px;padding:0 7px}
   header .sp{order:3}
-  header .menu{order:4}
+  header .menu{order:4;position:static}
+  /* メニューはボタンが左右どちらに来ても画面内に収まるように、ヘッダーの下に右寄せで開く */
+  header .menubox{top:100%;right:8px;max-width:calc(100% - 16px);max-height:calc((100dvh - 250px) / var(--z));overflow:auto}
   header::after{content:"";order:5;flex-basis:100%}
   header .fsize{order:6;margin-left:0}
   header #new{order:7;margin-left:auto;padding:9px 18px}
