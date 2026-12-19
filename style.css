@@ -148,6 +148,32 @@ tr.st-完了 td,tr.st-キャンセル td{color:var(--sub)}
 .cgadd{display:flex;gap:6px}
 .cgadd button{flex:none;font-size:12px}
 
+/* 詳細の「読む画面」 */
+.panel h2.vname{font-size:19px;margin:0 0 6px}
+.vtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.vtop .stsel{font-size:13px;padding:5px 8px}
+.vact{display:flex;gap:6px;flex-wrap:wrap}
+.vsec{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+.panel .vsec h3{margin:0 0 4px;font-size:12px;color:var(--sub)}
+.vtext{font-size:15px;line-height:1.7;white-space:pre-wrap}
+.vwhen{font-size:17px;font-weight:700}
+.vcontact{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:15px}
+.vcontact dt{color:var(--sub);font-size:13px}.vcontact dd{margin:0;overflow-wrap:anywhere}
+.vsec .mob{margin:8px 0 0}
+.vhist{list-style:none;margin:6px 0 0;padding:0 0 0 14px;border-left:2px solid var(--line)}
+.vhist li{position:relative;margin-bottom:12px;font-size:14px}
+.vhist li::before{content:"";position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.vhist time{display:block;font-size:12px;color:var(--sub)}
+.vfoot{border-top:1px solid var(--line);margin-top:14px;padding-top:10px;text-align:right}
+/* 過去の受付も読みやすく */
+.vsec+.hbox,.vsec+div{margin-top:14px}
+.hbox h4{font-size:13px}
+.hrow{font-size:14px;padding:8px 4px}
+.hrow .l2{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;color:var(--ink);margin-top:2px}
+.hlink{font-size:13px}
+/* PCでは、詳細を開いている間は右側の欄をすべて詳細に使う */
+@media(min-width:1001px){.side.detail #today{display:none}}
+
 /* カレンダー */
 .calbar{display:flex;gap:8px;align-items:center;margin-bottom:10px}
 .calbar b{font-size:16px;min-width:130px;text-align:center}

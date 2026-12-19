@@ -45,7 +45,6 @@ Object.assign(SETTINGS, readJSON(SETTINGS_KEY, {}));
 // 受付のデータ（items）とは別に保存する。お客様が入力する受付の中にはグループを持たせない
 // names = グループ名の一覧、members = 顧客の目印（メール・電話・LINE・受付id） → グループ名の配列
 const CG_KEY = 'inquiry-desk.cgroups.v1', CG_MAX = 20;
-const CG_NONE = '\n';   // 絞り込みの「グループなし」。グループ名には改行が入らないので、重ならない
 let cgroups;
 function cleanCg(d) {
   const names = Array.isArray(d && d.names) ? [...new Set(d.names.map(cgName).filter(Boolean))] : [];
@@ -100,7 +99,8 @@ let cardFilter = '';      // 上のタブの絞り込み
 let view = 'list';
 let presetDate = '', presetTime = '';
 // 右側の欄に何を出すか（受付のid、'__new__'、'__trash__' など。null で閉じる）を切り替えて、描き直す
-function show(id, pre) { selected = id; presetDate = (pre && pre.date) || ''; presetTime = (pre && pre.time) || ''; render(); $('panel').scrollTop = 0; }
+let editing = false;      // 詳細欄が「編集」になっているか（ふだんは読むだけの表示）
+function show(id, pre) { editing = false; selected = id; presetDate = (pre && pre.date) || ''; presetTime = (pre && pre.time) || ''; render(); $('panel').scrollTop = 0; }
 const MOBILE = matchMedia('(max-width:700px)');                                                    // スマホ表示かどうか（style.css と同じ幅）
 const closeMenu = () => { $('menu').open = false; };                                              // 右上のメニューを閉じる
 const closeBtn = () => { const b = el('button', null, '閉じる'); b.onclick = () => show(null); return b; };   // 右側の欄の「閉じる」ボタン
@@ -417,7 +417,7 @@ function render(keepPanel) {
   const pred = TAB_PRED[cardFilter] || (() => true);
   const rows = items.filter(i =>
     (!q || [i.name, i.email, i.phone, i.line, i.channel, i.body, i.memo, ...cgOf(i)].join(' ').toLowerCase().includes(q)) &&
-    (!ft || i.type === ft) && (!fg || (fg === CG_NONE ? !cgOf(i).length : cgOf(i).includes(fg))) && pred(i)
+    (!ft || i.type === ft) && (!fg || cgOf(i).includes(fg)) && pred(i)
   ).sort(sorter($('so').value));
   $('so').style.display = view === 'list' ? '' : 'none';
   $('trash').textContent = trash.length ? `ごみ箱（${trash.length}件）` : 'ごみ箱';
@@ -540,9 +540,9 @@ function renderItem(p) {
   const isNew = selected === '__new__';
   const it = isNew ? { id: uid(), type: presetDate ? '予約' : '問い合わせ', status: '新規', receivedAt: nowStr(), history: [], resDate: presetDate, resTime: presetDate ? presetTime : '' } : items.find(i => i.id === selected);
   if (!it) { selected = null; return renderPanel(); }
+  if (!isNew && !editing) return renderView(p, it);
   const h = el('h2', null, isNew ? '新規受付' : it.name); if (!isNew) { h.append(' '); h.append(el('span', `tag s-${it.status}`, it.status)); }
   p.append(h);
-  if (!isNew) { const hb = customerBox(it); if (hb) p.append(hb); }   // 前に何があったお客様かを、最初に見せる
   const type = el('select'); ['問い合わせ','予約'].forEach(x => type.append(new Option(x, x))); type.value = it.type;
   const status = el('select'); STATUS.forEach(x => status.append(new Option(x, x))); status.value = it.status;
   const channel = el('select'); channel.append(new Option('選んでください', '')); CHANNELS.forEach(x => channel.append(new Option(x, x))); channel.value = it.channel || '';
@@ -562,7 +562,6 @@ function renderItem(p) {
   const r2 = el('div', 'r2'); r2.append(fld('お名前', name), fld('受付経路', channel));
   const cbox = el('div', 'cbox'); cbox.append(crow('メール', email), crow('電話', phone), crow('LINE', line));
   const cg = cgPicker(isNew ? [] : cgOf(it));
-  if (!isNew) { const mb = contactLinks(it); if (mb) p.append(mb); }   // スマホでは、押して電話・メールできる
   p.append(r1, r2, cbox, cg.box, resRow, fld('内容', body), fld('対応メモ（社内用）', memo));
   const warn = el('div', 'warn'); p.append(warn);
   if (isNew) {   // 新規入力中、連絡先が過去の受付と一致したらすぐ知らせる
@@ -585,19 +584,47 @@ function renderItem(p) {
   const saveBtn = el('button', 'primary', '保存');
   saveBtn.onclick = () => saveItem(it, isNew, { type, status, channel, name, email, phone, line, resDate, resTime, dur, body, memo, cg });
   act.append(saveBtn);
-  if (!isNew) {
-    const reply = el('button', null, '返信文を作る'); reply.onclick = () => showReply(it);
-    const del = el('button', 'danger', '削除');
-    del.onclick = () => deleteItem(it);
-    act.append(reply, del);
-  }
-  const close = closeBtn();
+  const close = isNew ? closeBtn() : el('button', null, 'やめる');
+  if (!isNew) close.onclick = () => { editing = false; renderPanel(); $('panel').scrollTop = 0; };
   act.append(close); p.append(act);
-  if (!isNew && it.history?.length) {
-    const hh = el('div', 'hist'); hh.append(el('b', null, '対応履歴'));
-    it.history.slice().reverse().forEach(x => hh.append(el('div', null, `${x.at}  ${x.text}`)));
-    p.append(hh);
+}
+
+// 受付1件の「読む画面」。大事な順に、日時 → 内容 → 連絡先 → グループ → 過去の受付 → 対応履歴
+function renderView(p, it) {
+  const sec = (title, ...nodes) => { const d = el('div', 'vsec'); d.append(el('h3', null, title), ...nodes); p.append(d); };
+  const text = v => el('div', v ? 'vtext' : 'vtext muted', v || 'なし');
+  const h = el('h2', 'vname', it.name); p.append(h);
+  const top = el('div', 'vtop');
+  const st = el('select', `stsel s-${it.status}`); STATUS.forEach(x => st.append(new Option(x, x))); st.value = it.status;
+  st.setAttribute('aria-label', '状況');
+  st.onchange = () => { changeStatus(it, st.value); render(); toast(`状況を「${it.status}」にしました`); };
+  top.append(st, el('span', 'sub', [it.type, it.channel, it.receivedAt && '受付 ' + it.receivedAt].filter(Boolean).join(' ・ ')));
+  p.append(top);
+  const act = el('div', 'vact');
+  const ed = el('button', 'primary', '編集する'); ed.onclick = () => { editing = true; renderPanel(); $('panel').scrollTop = 0; };
+  const reply = el('button', null, '返信文を作る'); reply.onclick = () => showReply(it);
+  act.append(ed, reply, closeBtn()); p.append(act);
+  if (it.type === '予約') {
+    const when = el('div', 'vwhen', it.resDate ? fmtRes(it.resDate) + (it.resTime ? ' ' + rangeStr(it) : '（時間未設定）') : '日時未設定');
+    const c = conflicts(it);
+    sec('予約日時', when, ...(c.length && isOpen(it) ? [el('div', 'warn', `⚠ 時間が重なる予約があります：${c.map(x => `${x.name} 様（${rangeStr(x)}）`).join('、')}`)] : []));
   }
+  sec('内容', text(it.body));
+  sec('対応メモ（社内用）', text(it.memo));
+  const ct = el('dl', 'vcontact');
+  [['メール', it.email], ['電話', it.phone], ['LINE', it.line]].forEach(([k, v]) => { if (v) ct.append(el('dt', null, k), el('dd', null, v)); });
+  const mb = contactLinks(it);
+  sec('連絡先', ...(ct.childNodes.length ? [ct] : [text('')]), ...(mb ? [mb] : []));
+  const tags = cgOf(it), tg = el('div'); tags.forEach(n => tg.append(el('span', 'cg', n)));
+  sec('顧客グループ（社内用）', tags.length ? tg : text(''));
+  const hb = customerBox(it); if (hb) p.append(hb);
+  if (it.history?.length) {
+    const ol = el('ol', 'vhist');
+    it.history.slice().reverse().forEach(x => { const li = el('li'); li.append(el('time', null, x.at), el('div', null, x.text)); ol.append(li); });
+    sec('対応履歴', ol);
+  }
+  const del = el('button', 'danger', '削除'); del.onclick = () => deleteItem(it);
+  const foot = el('div', 'vfoot'); foot.append(del); p.append(foot);
 }
 
 // 入力欄の内容を保存する（別のタブで内容が変わっていても、いま保存されている最新の受付に重ねる）
@@ -657,7 +684,7 @@ function cgPicker(current) {
   const picked = new Set(current), names = [...cgroups.names];
   const box = el('div', 'cgbox'), h = el('h4', null, '顧客グループ'); h.append(el('span', null, '社内用・お客様には見せません'));
   const list = el('div', 'cglist'), add = el('div', 'cgadd');
-  const inp = el('input'); inp.placeholder = '新しいグループ名'; inp.maxLength = 20; inp.setAttribute('aria-label', '新しいグループ名');
+  const inp = el('input'); inp.placeholder = '新しいグループ名（「保存」で登録）'; inp.maxLength = 20; inp.setAttribute('aria-label', '新しいグループ名');
   const draw = () => {
     list.replaceChildren();
     names.forEach(n => {
@@ -671,12 +698,11 @@ function cgPicker(current) {
     if (!names.includes(n)) { if (names.length >= CG_MAX) { alert(`グループは${CG_MAX}個までです`); return; } names.push(n); }
     picked.add(n); draw();
   };
-  const ab = el('button', null, '追加'); ab.type = 'button'; ab.onclick = addName;
   inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addName(); } };
-  add.append(inp, ab); box.append(h, list, add); draw();
+  add.append(inp); box.append(h, list, add); draw();
   return {
     box,
-    value: () => { addName(); return names.filter(n => picked.has(n)); },   // 入力したまま「追加」を押していない名前も拾う
+    value: () => { addName(); return names.filter(n => picked.has(n)); },   // 入力した名前は「保存」で登録する
     changed: () => picked.size !== current.length || current.some(n => !picked.has(n)),
   };
 }
@@ -686,8 +712,7 @@ function renderCgFilter() {
   const s = $('fg'), cur = s.value;
   s.replaceChildren(new Option('グループ：すべて', ''));
   cgroups.names.forEach(n => s.append(new Option('グループ：' + n, n)));
-  s.append(new Option('グループ：なし', CG_NONE));
-  s.value = cgroups.names.includes(cur) || cur === CG_NONE ? cur : '';
+  s.value = cgroups.names.includes(cur) ? cur : '';
 }
 
 // ---- 顧客グループの管理（名前の追加・変更・削除） ----
