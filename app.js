@@ -45,6 +45,7 @@ Object.assign(SETTINGS, readJSON(SETTINGS_KEY, {}));
 // 受付のデータ（items）とは別に保存する。お客様が入力する受付の中にはグループを持たせない
 // names = グループ名の一覧、members = 顧客の目印（メール・電話・LINE・受付id） → グループ名の配列
 const CG_KEY = 'inquiry-desk.cgroups.v1', CG_MAX = 20;
+const CG_NONE = '\n';   // 絞り込みの「グループなし」。グループ名には改行が入らないので、重ならない
 let cgroups;
 function cleanCg(d) {
   const names = Array.isArray(d && d.names) ? [...new Set(d.names.map(cgName).filter(Boolean))] : [];
@@ -415,7 +416,7 @@ function render(keepPanel) {
   const pred = TAB_PRED[cardFilter] || (() => true);
   const rows = items.filter(i =>
     (!q || [i.name, i.email, i.phone, i.line, i.channel, i.body, i.memo, ...cgOf(i)].join(' ').toLowerCase().includes(q)) &&
-    (!ft || i.type === ft) && (!fg || cgOf(i).includes(fg)) && pred(i)
+    (!ft || i.type === ft) && (!fg || (fg === CG_NONE ? !cgOf(i).length : cgOf(i).includes(fg))) && pred(i)
   ).sort(sorter($('so').value));
   $('so').style.display = view === 'list' ? '' : 'none';
   $('trash').textContent = trash.length ? `ごみ箱（${trash.length}件）` : 'ごみ箱';
@@ -674,7 +675,8 @@ function renderCgFilter() {
   const s = $('fg'), cur = s.value;
   s.replaceChildren(new Option('グループ：すべて', ''));
   cgroups.names.forEach(n => s.append(new Option('グループ：' + n, n)));
-  s.value = cgroups.names.includes(cur) ? cur : '';
+  s.append(new Option('グループ：なし', CG_NONE));
+  s.value = cgroups.names.includes(cur) || (cur === CG_NONE && cgroups.names.length) ? cur : '';
   s.style.display = cgroups.names.length ? '' : 'none';
 }
 
