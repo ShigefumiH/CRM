@@ -41,6 +41,42 @@ const SETTINGS_KEY = 'inquiry-desk.settings.v1';
 let SETTINGS = { biz: '', me: '', sig: '' };
 Object.assign(SETTINGS, readJSON(SETTINGS_KEY, {}));
 
+// ---- 顧客グループ（社内用） ----
+// 受付のデータ（items）とは別に保存する。お客様が入力する受付の中にはグループを持たせない
+// names = グループ名の一覧、members = 顧客の目印（メール・電話・LINE・受付id） → グループ名の配列
+const CG_KEY = 'inquiry-desk.cgroups.v1', CG_MAX = 20;
+let cgroups;
+function cleanCg(d) {
+  const names = Array.isArray(d && d.names) ? [...new Set(d.names.map(cgName).filter(Boolean))] : [];
+  const members = Object.create(null);
+  for (const [k, v] of Object.entries((d && d.members) || {})) {
+    const a = Array.isArray(v) ? [...new Set(v.map(cgName))].filter(n => names.includes(n)) : [];
+    if (a.length) members[k] = a;
+  }
+  return { names, members };
+}
+function cgName(s) { return String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 20); }
+const loadCg = () => { cgroups = cleanCg(readJSON(CG_KEY, {})); };
+const saveCg = () => localStorage.setItem(CG_KEY, JSON.stringify(cgroups));
+loadCg();
+const custKeys = it => [...groupOf(it).flatMap(o => ['i:' + o.id, ...keysOf(o)])];
+const cgOf = it => { const has = new Set(custKeys(it).flatMap(k => cgroups.members[k] || [])); return cgroups.names.filter(n => has.has(n)); };
+// この顧客（同じ連絡先の受付すべて）のグループを list にする
+function setCg(it, list) {
+  for (const n of list) if (!cgroups.names.includes(n)) cgroups.names.push(n);
+  for (const k of custKeys(it)) { if (list.length) cgroups.members[k] = [...list]; else delete cgroups.members[k]; }
+  saveCg();
+}
+// 名前の変更（to が空なら削除）。同じ名前があれば、まとめる
+function renameCg(from, to) {
+  cgroups.names = [...new Set(cgroups.names.map(n => n === from ? to : n).filter(Boolean))];
+  for (const k in cgroups.members) {
+    const a = [...new Set(cgroups.members[k].map(n => n === from ? to : n).filter(Boolean))];
+    if (a.length) cgroups.members[k] = a; else delete cgroups.members[k];
+  }
+  saveCg();
+}
+
 // ---- ごみ箱：削除した受付を30日間ためておく ----
 const TRASH_KEY = 'inquiry-desk.trash.v1', TRASH_DAYS = 30;
 let trash = [];
@@ -241,7 +277,7 @@ function defaultTemplate(it) {
 // ══════════════════════════════════════════════════════════
 
 // ---- CSVの取り込み ----
-const CSV_HEAD = ['受付日時','受付経路','種別','状況','お名前','メール','電話','LINE','予約日','予約時刻','所要時間(分)','内容','対応メモ'];
+const CSV_HEAD = ['受付日時','受付経路','種別','状況','お名前','メール','電話','LINE','予約日','予約時刻','所要時間(分)','内容','対応メモ','グループ'];
 const hnorm = s => String(s || '').replace(/[\s\u3000]/g, '').toLowerCase();
 const COLS = {
   name: ['お名前','名前','氏名','顧客名','会社名','name'],
@@ -257,6 +293,7 @@ const COLS = {
   duration: ['所要時間(分)','所要時間','duration'],
   body: ['内容','問い合わせ内容','要件','body'],
   memo: ['対応メモ','メモ','備考','memo'],
+  cg: ['グループ','顧客グループ','group'],
 };
 const unq = s => String(s ?? '').replace(/^'(?=[=+\-@\t])/, '');          // 書き出し時に付けた式よけの ' を外す
 const normDate = s => { const m = String(s || '').trim().match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/); return m ? `${m[1]}-${pad(m[2])}-${pad(m[3])}` : ''; };
@@ -317,6 +354,8 @@ function buildImport(text, fileName) {
     const sg = itemSig(it);
     if (have.has(sg) || seen.has(sg)) { st.dups++; continue; }
     seen.add(sg);
+    const cg = [...new Set(g('cg').split(/[、,;；]/).map(cgName).filter(Boolean))];
+    if (cg.length) it._cg = cg;
     if (keysOf(it).some(k => existKeys.has(k))) st.matchExisting++;
     st.fresh.push(it);
   }
@@ -330,10 +369,10 @@ function download(name, text, type) {
 }
 $('csv').onclick = () => {
   closeMenu();
-  const lines = [CSV_HEAD.map(csvCell).join(',')].concat(items.map(i => [i.receivedAt,i.channel,i.type,i.status,i.name,i.email,i.phone,i.line,i.resDate,i.resTime,i.type === '予約' ? durOf(i) : '',i.body,i.memo].map(csvCell).join(',')));
+  const lines = [CSV_HEAD.map(csvCell).join(',')].concat(items.map(i => [i.receivedAt,i.channel,i.type,i.status,i.name,i.email,i.phone,i.line,i.resDate,i.resTime,i.type === '予約' ? durOf(i) : '',i.body,i.memo,cgOf(i).join('、')].map(csvCell).join(',')));
   download(`inquiries-${todayStr()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 };
-$('exp').onclick = () => { closeMenu(); download(`inquiry-desk-${todayStr()}.json`, JSON.stringify({ app: 'inquiry-desk', version: 1, items }, null, 1), 'application/json'); };
+$('exp').onclick = () => { closeMenu(); download(`inquiry-desk-${todayStr()}.json`, JSON.stringify({ app: 'inquiry-desk', version: 1, items, cgroups }, null, 1), 'application/json'); };
 $('imp').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; closeMenu(); if (!f) return;
   try {
@@ -346,7 +385,10 @@ $('imp').onchange = async e => {
       if (!['問い合わせ','予約'].includes(s.type)) s.type = '問い合わせ';
       migrate(s); items.push(s); n++;
     }
-    save(); render(); alert(`${n}件を復元しました（既にある受付は上書きしません）`);
+    const bk = cleanCg(d.cgroups);
+    cgroups.names = [...new Set([...cgroups.names, ...bk.names])];
+    for (const [k, v] of Object.entries(bk.members)) cgroups.members[k] = [...new Set([...(cgroups.members[k] || []), ...v])];
+    saveCg(); save(); render(); alert(`${n}件を復元しました（既にある受付は上書きしません）`);
   } catch (err) { alert('復元できませんでした: ' + err.message); }
 };
 
@@ -368,11 +410,12 @@ function toast(msg, label, fn, ms = 3000) {
 function render(keepPanel) {
   GROUPS = buildGroups();
   renderTabs();
-  const q = $('q').value.trim().toLowerCase(), ft = $('ft').value;
+  renderCgFilter();
+  const q = $('q').value.trim().toLowerCase(), ft = $('ft').value, fg = $('fg').value;
   const pred = TAB_PRED[cardFilter] || (() => true);
   const rows = items.filter(i =>
-    (!q || [i.name, i.email, i.phone, i.line, i.channel, i.body, i.memo].join(' ').toLowerCase().includes(q)) &&
-    (!ft || i.type === ft) && pred(i)
+    (!q || [i.name, i.email, i.phone, i.line, i.channel, i.body, i.memo, ...cgOf(i)].join(' ').toLowerCase().includes(q)) &&
+    (!ft || i.type === ft) && (!fg || cgOf(i).includes(fg)) && pred(i)
   ).sort(sorter($('so').value));
   $('so').style.display = view === 'list' ? '' : 'none';
   $('trash').textContent = trash.length ? `ごみ箱（${trash.length}件）` : 'ごみ箱';
@@ -419,7 +462,7 @@ function renderList(rows) {
     c1.append(sel); tr.append(c1);
     const c2 = el('td'), nmEl = el('div', 'nm', it.name), gn = groupOf(it).length - 1;
     if (gn > 0) { const rep = el('span', 'rep', `他${gn}件`); rep.title = '同じ連絡先の受付が他にもあります（詳細で履歴を見られます）'; nmEl.append(rep); }
-    c2.append(nmEl, el('div', 'sub', it.type)); tr.append(c2);
+    c2.append(nmEl, el('div', 'sub', it.type)); cgOf(it).forEach(n => c2.append(el('span', 'cg', n))); tr.append(c2);
     const body = (it.body || '').replace(/\s+/g, ' ');
     tr.append(el('td', body ? '' : 'muted', body ? (body.length > 34 ? body.slice(0, 34) + '…' : body) : '—'));
     const c4 = el('td');
@@ -486,6 +529,7 @@ function renderPanel() {
   if (selected === '__trash__') return renderTrash(p);
   if (selected === '__settings__') return renderSettings(p);
   if (selected === '__import__') return renderImport(p);
+  if (selected === '__cgroups__') return renderCgManage(p);
   renderItem(p);
 }
 
@@ -515,7 +559,8 @@ function renderItem(p) {
   const r1 = el('div', 'r2'); r1.append(fld('種別', type), fld('状況', status));
   const r2 = el('div', 'r2'); r2.append(fld('お名前', name), fld('受付経路', channel));
   const cbox = el('div', 'cbox'); cbox.append(crow('メール', email), crow('電話', phone), crow('LINE', line));
-  p.append(r1, r2, cbox, resRow, fld('内容', body), fld('対応メモ（社内用）', memo));
+  const cg = cgPicker(isNew ? [] : cgOf(it));
+  p.append(r1, r2, cbox, cg.box, resRow, fld('内容', body), fld('対応メモ（社内用）', memo));
   const warn = el('div', 'warn'); p.append(warn);
   if (isNew) {   // 新規入力中、連絡先が過去の受付と一致したらすぐ知らせる
     const live = el('div'); p.insertBefore(live, warn);
@@ -535,7 +580,7 @@ function renderItem(p) {
 
   const act = el('div', 'actions');
   const saveBtn = el('button', 'primary', '保存');
-  saveBtn.onclick = () => saveItem(it, isNew, { type, status, channel, name, email, phone, line, resDate, resTime, dur, body, memo });
+  saveBtn.onclick = () => saveItem(it, isNew, { type, status, channel, name, email, phone, line, resDate, resTime, dur, body, memo, cg });
   act.append(saveBtn);
   if (!isNew) {
     const reply = el('button', null, '返信文を作る'); reply.onclick = () => showReply(it);
@@ -554,7 +599,7 @@ function renderItem(p) {
 
 // 入力欄の内容を保存する（別のタブで内容が変わっていても、いま保存されている最新の受付に重ねる）
 function saveItem(it, isNew, f) {
-  const { type, status, channel, name, email, phone, line, resDate, resTime, dur, body, memo } = f;
+  const { type, status, channel, name, email, phone, line, resDate, resTime, dur, body, memo, cg } = f;
   if (!name.value.trim()) { alert('お名前を入れてください'); return; }
   const em = email.value.trim();
   if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { alert('メールアドレスの形式を確認してください'); return; }
@@ -576,7 +621,13 @@ function saveItem(it, isNew, f) {
     // 状況や日時以外（メモなど）を直したときも、「動きがあった」として記録する
     if ((tgt.history || []).length === n0 && prev.sig !== sig(tgt)) hist(tgt, '内容を更新');
   }
-  save(); show(tgt.id);
+  save();
+  // グループは、この画面で変えたときだけ書き換える（連絡先が一致した既存のお客様の分は残す）
+  GROUPS = buildGroups();
+  const picked = cg.value();
+  if (isNew) { if (picked.length) setCg(tgt, [...new Set([...cgOf(tgt), ...picked])]); }
+  else setCg(tgt, cg.changed() ? picked : cgOf(tgt));
+  show(tgt.id);
   toast(isNew ? '受付を追加しました' : '保存しました');
 }
 
@@ -588,6 +639,82 @@ function deleteItem(it) {
   trash.unshift({ item: gone, at: Date.now() }); saveTrash(); render();
   toast(`「${gone.name}」をごみ箱に入れました`, '元に戻す', () => restoreFromTrash(gone.id));
 }
+
+// 詳細欄の「顧客グループ」。押して付け外しし、「保存」で反映する
+function cgPicker(current) {
+  const picked = new Set(current), names = [...cgroups.names];
+  const box = el('div', 'cgbox'), h = el('h4', null, '顧客グループ'); h.append(el('span', null, '社内用・お客様には見せません'));
+  const list = el('div', 'cglist'), add = el('div', 'cgadd');
+  const inp = el('input'); inp.placeholder = '新しいグループ名'; inp.maxLength = 20; inp.setAttribute('aria-label', '新しいグループ名');
+  const draw = () => {
+    list.replaceChildren();
+    names.forEach(n => {
+      const b = el('button', picked.has(n) ? 'on' : '', n); b.type = 'button'; b.setAttribute('aria-pressed', picked.has(n));
+      b.onclick = () => { picked.has(n) ? picked.delete(n) : picked.add(n); draw(); };
+      list.append(b);
+    });
+  };
+  const addName = () => {
+    const n = cgName(inp.value); inp.value = ''; if (!n) return;
+    if (!names.includes(n)) { if (names.length >= CG_MAX) { alert(`グループは${CG_MAX}個までです`); return; } names.push(n); }
+    picked.add(n); draw();
+  };
+  const ab = el('button', null, '追加'); ab.type = 'button'; ab.onclick = addName;
+  inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addName(); } };
+  add.append(inp, ab); box.append(h, list, add); draw();
+  return {
+    box,
+    value: () => { addName(); return names.filter(n => picked.has(n)); },   // 入力したまま「追加」を押していない名前も拾う
+    changed: () => picked.size !== current.length || current.some(n => !picked.has(n)),
+  };
+}
+
+// 一覧の上の「グループ」絞り込み
+function renderCgFilter() {
+  const s = $('fg'), cur = s.value;
+  s.replaceChildren(new Option('グループ：すべて', ''));
+  cgroups.names.forEach(n => s.append(new Option('グループ：' + n, n)));
+  s.value = cgroups.names.includes(cur) ? cur : '';
+  s.style.display = cgroups.names.length ? '' : 'none';
+}
+
+// ---- 顧客グループの管理（名前の追加・変更・削除） ----
+function renderCgManage(p) {
+  p.append(el('h2', null, '顧客グループの管理'));
+  p.append(el('div', 'sub', '社内用の分類です。返信文には入りません。お客様への割り当ては、受付の詳細で行います。'));
+  const top = el('div', 'cgadd'); top.style.margin = '10px 0';
+  const inp = el('input'); inp.placeholder = '新しいグループ名'; inp.maxLength = 20;
+  const add = el('button', 'primary', '追加');
+  add.onclick = () => {
+    const n = cgName(inp.value); if (!n) return;
+    if (cgroups.names.includes(n)) { toast('同じ名前のグループがあります'); return; }
+    if (cgroups.names.length >= CG_MAX) { alert(`グループは${CG_MAX}個までです`); return; }
+    cgroups.names.push(n); saveCg(); render(); toast(`「${n}」を追加しました`);
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) add.onclick(); };
+  top.append(inp, add); p.append(top);
+  const customers = [...new Set(Object.values(GROUPS))];
+  if (!cgroups.names.length) p.append(el('div', 'empty', 'グループはまだありません。'));
+  for (const n of cgroups.names) {
+    const row = el('div', 'trow'), info = el('div');
+    info.append(el('div', 'nm', n), el('div', 'sub', `${customers.filter(g => cgOf(g[0]).includes(n)).length}人`));
+    const b = el('div', 'b');
+    const ren = el('button', null, '名前を変える');
+    ren.onclick = () => {
+      const to = cgName(prompt('新しいグループ名', n)); if (!to || to === n) return;
+      if (cgroups.names.includes(to) && !confirm(`「${to}」はすでにあります。2つをまとめますか？`)) return;
+      renameCg(n, to); render(); toast('名前を変えました');
+    };
+    const del = el('button', 'danger', '削除');
+    del.onclick = () => {
+      if (!confirm(`グループ「${n}」を削除しますか？\n（お客様と受付は消えません）`)) return;
+      renameCg(n, ''); render(); toast('グループを削除しました');
+    };
+    b.append(ren, del); row.append(info, b); p.append(row);
+  }
+  const act = el('div', 'actions'); act.append(closeBtn()); p.append(act);
+}
+$('cgmanage').onclick = () => { closeMenu(); show('__cgroups__'); };
 
 // 返信文（下書き）。送信はしない。コピーして自分のメール・LINEで送る
 function showReply(it, tplId) {
@@ -675,9 +802,12 @@ function renderImport(p) {
     const ok = el('button', 'primary', `${s.fresh.length}件を取り込む`);
     ok.onclick = () => {
       const ids = new Set(s.fresh.map(x => x.id));
-      s.fresh.forEach(x => items.push(x)); save(); importState = null; selected = null; render();
+      const before = JSON.stringify(cgroups), tagged = [];
+      s.fresh.forEach(x => { if (x._cg) { tagged.push([x, x._cg]); delete x._cg; } items.push(x); });
+      GROUPS = buildGroups(); tagged.forEach(([x, cg]) => setCg(x, [...new Set([...cgOf(x), ...cg])]));
+      save(); importState = null; selected = null; render();
       toast(`${ids.size}件を取り込みました`, '取り込みを取り消す', () => {
-        items = items.filter(x => !ids.has(x.id)); save(); render(); toast('取り込みを取り消しました');
+        items = items.filter(x => !ids.has(x.id)); cgroups = cleanCg(JSON.parse(before)); saveCg(); save(); render(); toast('取り込みを取り消しました');
       });
     };
     act.append(ok);
@@ -912,7 +1042,7 @@ $('trash').onclick = () => { closeMenu(); show('__trash__'); };
 $('settings').onclick = () => { closeMenu(); show('__settings__'); };
 $('csvtpl').onclick = () => {
   closeMenu();
-  const sample = ['2026-12-01 10:30','メール','問い合わせ','新規','山田 太郎（架空の例）','taro@example.com','090-0000-0000','','','','','料金について知りたい',''];
+  const sample = ['2026-12-01 10:30','メール','問い合わせ','新規','山田 太郎（架空の例）','taro@example.com','090-0000-0000','','','','','料金について知りたい','','常連、法人'];
   download('inquiry-desk-sample.csv', '\ufeff' + [CSV_HEAD, sample].map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
 };
 $('impcsv').onchange = async e => {
@@ -925,7 +1055,7 @@ $('impcsv').onchange = async e => {
 $('vl').onclick = () => { view = 'list'; render(); };
 $('vc').onclick = () => { view = 'cal'; render(); };
 $('vw').onclick = () => { view = 'week'; render(); };
-['q', 'ft', 'so'].forEach(id => $(id).addEventListener('input', render));
+['q', 'ft', 'fg', 'so'].forEach(id => $(id).addEventListener('input', render));
 document.addEventListener('click', e => { if (!$('menu').contains(e.target)) closeMenu(); });
 
 // 開きっぱなしでも、「3時間前」や「今日」が古くならないように1分ごとに更新する（入力中の詳細欄は触らない）
@@ -936,6 +1066,7 @@ document.addEventListener('visibilitychange', refreshTime);
 // 別のタブで保存されたら、こちらにも反映する（古い内容で上書きしてしまうのを防ぐ）
 window.addEventListener('storage', e => {
   if (e.key === TRASH_KEY) { loadTrash(); render(selected !== '__trash__' && !!selected); return; }
+  if (e.key === CG_KEY) { loadCg(); render(selected !== '__cgroups__' && !!selected); return; }
   if (e.key !== KEY) return;
   try { const a = JSON.parse(e.newValue || '[]'); if (!Array.isArray(a)) return; items = a; items.forEach(migrate); } catch { return; }
   if (selected && !selected.startsWith('__') && !items.some(i => i.id === selected)) selected = null;
