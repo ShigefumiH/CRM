@@ -676,8 +676,7 @@ function renderCgFilter() {
   s.replaceChildren(new Option('グループ：すべて', ''));
   cgroups.names.forEach(n => s.append(new Option('グループ：' + n, n)));
   s.append(new Option('グループ：なし', CG_NONE));
-  s.value = cgroups.names.includes(cur) || (cur === CG_NONE && cgroups.names.length) ? cur : '';
-  s.style.display = cgroups.names.length ? '' : 'none';
+  s.value = cgroups.names.includes(cur) || cur === CG_NONE ? cur : '';
 }
 
 // ---- 顧客グループの管理（名前の追加・変更・削除） ----
