@@ -162,7 +162,7 @@ const TAB_PRED = Object.fromEntries(TABS.map(t => [t[0], t[2]]));
 // 状況を変える（履歴に残す）
 function changeStatus(it, st) {
   if (it.status === st) return;
-  hist(it, `状況: ${it.status} → ${st}`); it.status = st; save();
+  hist(it, `状況: ${it.status} → ${st}`); it.status = st; dropResched(it); save();
 }
 
 // 並び順：対応が必要な順＝新規・対応中（待たせている順）→予約確定（日時順）→完了→取消
@@ -261,8 +261,25 @@ const REPLY_TEMPLATES = [
   { id: 'decline', label: 'お断り（お引き受けできない）', build: it =>
     `${it.name} 様\n\n${greet()}\nこのたびはご相談をいただき、ありがとうございます。\n検討いたしましたが、誠に恐れ入りますが、今回はお引き受けすることが難しい状況です。【理由があれば一言】\n\nせっかくご連絡をいただいたにもかかわらず、申し訳ありません。\n` },
 ];
+// 日時の変更をお願いしたまま、新しい日時がまだ受付に入っていない
+const isRescheduling = it => it.type === '予約' && ['新規', '対応中'].includes(it.status) && !!it.resched && it.resched === `${it.resDate} ${it.resTime}`;
+// 状況が先に進んだ・日時が変わったら、変更をお願いした記録は消す（後で同じ日時に戻しても残らないように）
+function dropResched(it) { if (it.resched && !isRescheduling(it)) delete it.resched; }
+// 返信したあとに進める状況。文面の種類で決める。今のままでよいときは null
+function statusAfterReply(it, tplId) {
+  const [to, from] = {
+    inq: ['対応中', ['新規']],
+    late: ['対応中', ['新規']],
+    book: it.type === '予約' && it.resDate && !isRescheduling(it) ? ['予約確定', ['新規', '対応中']] : ['対応中', ['新規']],
+    change: ['対応中', ['新規', '予約確定']],
+    decline: ['キャンセル', ['新規', '対応中', '予約確定']],
+  }[tplId] || [null, []];                       // 前日リマインド・ご利用後のお礼は記録だけ
+  return from.includes(it.status) ? to : null;
+}
 // 受付の種類・状況に合う文面を、最初に選んでおく
 function defaultTemplate(it) {
+  if (it.status === 'キャンセル') return '';      // 断った・取りやめた相手には、文面を自動で選ばない
+  if (isRescheduling(it)) return 'change';
   if (it.type === '予約') {
     if (it.status === '完了') return 'followup';
     if (it.status === '予約確定' && it.resDate && it.resDate >= todayStr() && it.resDate <= tomorrowStr()) return 'remind';
@@ -643,6 +660,7 @@ function saveItem(it, isNew, f) {
   Object.assign(tgt, { type: type.value, status: status.value, channel: channel.value, name: name.value.trim(), email: em, phone: phone.value.trim(), line: line.value.trim(),
     resDate: rsv ? resDate.value : '', resTime: rsv ? resTime.value : '', duration: rsv ? Number(dur.value) : '',
     body: body.value.trim(), memo: memo.value.trim() });
+  dropResched(tgt);
   if (isNew) { items.push(tgt); hist(tgt, '受付'); }
   else {
     const n0 = (tgt.history || []).length;
@@ -757,17 +775,22 @@ $('cgmanage').onclick = () => { closeMenu(); show('__cgroups__'); };
 function showReply(it, tplId) {
   const p = $('panel'); p.replaceChildren();
   let cur = tplId || defaultTemplate(it), edited = false;
-  const tplSel = el('select'); REPLY_TEMPLATES.forEach(t => tplSel.append(new Option(t.label, t.id))); tplSel.value = cur;
+  const tplSel = el('select'); REPLY_TEMPLATES.forEach(t => tplSel.append(new Option(t.label, t.id))); if (!cur) tplSel.prepend(new Option('（文面を選んでください）', ''));
+  tplSel.value = cur;
   const ways = [it.email && `メール: ${it.email}`, it.phone && `電話: ${it.phone}`, it.line && `LINE: ${it.line}`].filter(Boolean);
   p.append(el('h2', null, '返信文（下書き）'), el('div', 'sub', ways.length ? '連絡先 → ' + ways.join(' ／ ') : '連絡先が未入力です'));
-  const mk = id => REPLY_TEMPLATES.find(t => t.id === id).build(it) + sigText();
+  const mk = id => { const t = REPLY_TEMPLATES.find(x => x.id === id); return t ? t.build(it) + sigText() : ''; };
   const ta = el('textarea'); ta.value = mk(cur); ta.style.minHeight = '250px';
   const hint = el('div', 'warn');
-  const chk = () => { hint.textContent = ta.value.includes('【') ? '【　】の部分は、送る前に書き換えてください。' : ''; };
+  const chk = () => {
+    hint.textContent = !cur && it.status === 'キャンセル' ? 'キャンセルの受付です。返信する場合は、文面の種類を選んでください。'
+      : isRescheduling(it) && (cur === 'book' || cur === 'remind') ? '日時の変更をお願い中で、予約日時は前のままです。日時が変わる場合は、新しい日時を受付に入れてから送ってください。'
+      : ta.value.includes('【') ? '【　】の部分は、送る前に書き換えてください。' : '';
+  };
   ta.oninput = () => { edited = true; chk(); };
   tplSel.onchange = () => {
     if (edited && !confirm('文面を書き直しています。選んだ種類の文面に置き換えてよいですか？')) { tplSel.value = cur; return; }
-    cur = tplSel.value; ta.value = mk(cur); edited = false; chk();
+    cur = tplSel.value; ta.value = mk(cur); edited = false; chk(); labelDone();
   };
   chk();
   const tw = fld('文面の種類', tplSel); tw.style.marginTop = '10px';
@@ -780,12 +803,20 @@ function showReply(it, tplId) {
     if (ta.value.includes('【') && !confirm('【　】が残っています。このままコピーしますか？')) return;
     try { await navigator.clipboard.writeText(ta.value); cp.textContent = 'コピーしました'; } catch { ta.select(); cp.textContent = '選択しました（Ctrl+C）'; }
   };
-  // 返信したあとに状況を進める（予約は日時があれば「予約確定」、それ以外は「対応中」）
-  const target = it.type === '予約' && it.resDate ? '予約確定' : '対応中';
-  const canMove = it.status === '新規' || (it.status === '対応中' && target === '予約確定');
-  const done = el('button', 'accent', canMove ? `返信した（${target}にする）` : '返信した（記録だけ残す）');
+  // 返信したあとの状況は、選んでいる文面の種類に合わせる。ボタンにも行き先を出す
+  const done = el('button', 'accent');
+  const keepsOldDate = () => cur === 'book' && isRescheduling(it);
+  const labelDone = () => { const to = statusAfterReply(it, cur); done.textContent = keepsOldDate() ? '返信した（元の日時で予約確定にする）' : to ? `返信した（${to}にする）` : '返信した（記録だけ残す）'; };
+  labelDone();
   done.onclick = () => {
-    if (canMove) changeStatus(it, target);
+    let to = statusAfterReply(it, cur);
+    if (keepsOldDate()) {
+      if (!confirm(`お客様は、前の日時（${resWhen(it)}）のままでよいと返事をしましたか？\nOKを押すと、この日時で予約確定にします。`)) return;
+      to = '予約確定';
+    }
+    // 変更をお願いした時点の日時を覚えておく（同じ日時のまま予約確定にしないため）
+    if (cur === 'change' && it.type === '予約' && it.resDate && ['新規', '対応中', '予約確定'].includes(it.status)) it.resched = `${it.resDate} ${it.resTime}`;
+    if (to) changeStatus(it, to);
     hist(it, '返信した'); save(); show(it.id); toast('返信を記録しました');
   };
   const back = el('button', null, '戻る'); back.onclick = renderPanel;
